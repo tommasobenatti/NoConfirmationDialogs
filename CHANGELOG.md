@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased
+
+- Support client versions from 1.21.6 on Paper 1.20.5–1.21.5 when ViaVersion runs on the backend. Thanks to [Luca Sacchini](https://github.com/lucke-08) for [PR #1](https://github.com/tommasobenatti/NoConfirmationDialogs/pull/1).
+- Convert clickable system chat that plugins write as encoded packets on Velocity. Commands go through Velocity's decoder and command events, with or without compression.
+- Count the original click against ViaVersion's byte limit exactly once. Use the same click framing checks on the ViaVersion and Velocity paths.
+- Skip decoding encoded chat without command clicks. Validate each JSON component within its size and depth budget, and keep the original message if publishing its token fails.
+- Add regression tests for the byte limit, handler cleanup and failed token publication, plus live proxy tests for encoded chat and command cancellation.
+
+## 1.0.2-stable — 2026-11-05
+
+- Pass through Velocity chat whose JSON cannot be parsed. A malformed component does not register a command, and valid messages still convert normally.
+
 ## 1.0.1-stable — 2026-10-29
 
 - Fix InteractiveChat/PacketEvents conversion errors (`Unknown tag type: EndBinaryTag`) caused by custom clicks with an absent payload.
