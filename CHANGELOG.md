@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Support Minecraft 26.4 and 26.4.1 (protocols 778 and 779) and update the ViaVersion API to 5.13.2.
+- Rewrite binary Velocity chat directly in NBT. Paper callbacks keep their structured payloads even when a command button appears in the same message. This prevents the Adventure conversion error on Velocity and Velocity-CTD.
 - Support client versions from 1.21.6 on Paper 1.20.5–1.21.5 when ViaVersion runs on the backend. Thanks to [Luca Sacchini](https://github.com/lucke-08) for [PR #1](https://github.com/tommasobenatti/NoConfirmationDialogs/pull/1).
 - Convert clickable system chat that plugins write as encoded packets on Velocity. Commands go through Velocity's decoder and command events, with or without compression.
 - Count the original click against ViaVersion's byte limit exactly once. Use the same click framing checks on the ViaVersion and Velocity paths.

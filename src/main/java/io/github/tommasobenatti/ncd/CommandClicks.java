@@ -142,29 +142,37 @@ final class CommandClicks {
         return rewriteInPlace(copy, 0) ? copy : source;
     }
 
-    private static final class ComponentBudget {
-        int nodes = MAX_COMPONENT_NODES;
-        int characters = MAX_CHARACTERS;
+    static final class ComponentBudget {
+        private int nodes = MAX_COMPONENT_NODES;
+        private int characters = MAX_CHARACTERS;
         boolean hasCommand;
+
+        boolean visit(int depth) {
+            return depth <= MAX_COMPONENT_DEPTH && --nodes >= 0;
+        }
+
+        boolean charge(String text) {
+            characters -= text.length();
+            return characters >= 0;
+        }
     }
 
     private boolean scan(JsonElement value, int depth, ComponentBudget budget) {
-        if (--budget.nodes < 0 || depth > MAX_COMPONENT_DEPTH) return false;
+        if (!budget.visit(depth)) return false;
         if (value.isJsonObject()) {
             JsonObject object = value.getAsJsonObject();
             if (!budget.hasCommand) budget.hasCommand = commandFor(object.get("click_event")) != null;
             for (var field : object.entrySet()) {
-                budget.characters -= field.getKey().length();
-                if (budget.characters < 0 || !scan(field.getValue(), depth + 1, budget)) return false;
+                if (!budget.charge(field.getKey()) || !scan(field.getValue(), depth + 1, budget)) return false;
             }
         } else if (value.isJsonArray()) {
             for (var child : value.getAsJsonArray()) {
                 if (!scan(child, depth + 1, budget)) return false;
             }
         } else if (isString(value)) {
-            budget.characters -= value.getAsString().length();
+            return budget.charge(value.getAsString());
         }
-        return budget.characters >= 0;
+        return true;
     }
 
     private boolean rewriteInPlace(JsonElement value, int depth) {

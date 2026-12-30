@@ -8,13 +8,16 @@ import io.netty.channel.embedded.EmbeddedChannel;
 import java.lang.reflect.Proxy;
 import java.util.Optional;
 import java.nio.charset.StandardCharsets;
+import net.kyori.adventure.nbt.BinaryTag;
+import net.kyori.adventure.nbt.CompoundBinaryTag;
+import net.kyori.adventure.nbt.ListBinaryTag;
 
 /** Runs against each real proxy distribution, outside the production JAR. */
 public final class ProxyProbe {
     private static int assertions;
     private static final String JSON = "{\"text\":\"click\",\"color\":\"gold\",\"click_event\":{\"action\":\"run_command\",\"command\":\"/server lobby\"}}";
     public static void main(String[] args) throws Exception {
-        for (int protocol = 771; protocol <= 777; protocol++) {
+        for (int protocol = 771; protocol <= 779; protocol++) {
             if (args[0].equals("velocity")) {
                 Class<?> versionClass = Class.forName("com.velocitypowered.api.network.ProtocolVersion");
                 Object supported = versionClass.getMethod("getProtocolVersion", int.class).invoke(null, protocol);
@@ -35,6 +38,7 @@ public final class ProxyProbe {
         Class<?> packetType = Class.forName("com.velocitypowered.proxy.protocol.packet.chat.SystemChatPacket");
         Object packet = packetType.getConstructor(holder, type).newInstance(content, chatType);
         malformedVelocityChat(adapter, version, chatType, packet);
+        CallbackProbe.run(adapter, version, chatType, packetType, holder);
         var clicks = new CommandClicks(() -> 0, 100, 10000, "proxy");
         Object fixed = adapter.rewrite(packet, clicks);
         check(fixed != packet, "proxy message rewritten");
@@ -124,6 +128,75 @@ public final class ProxyProbe {
         check(raw.readerIndex() == reader, "original raw buffer untouched");
         rewritten.release();
         raw.release();
+    }
+
+    // Load Adventure NBT only on Velocity. BungeeCord runs this probe without those classes.
+    private static final class CallbackProbe {
+        static void run(VelocityPackets adapter, Object version, Object chatType,
+                Class<?> packetType, Class<?> holder) throws Exception {
+            var content = holder.getConstructor(version.getClass(), BinaryTag.class);
+            var packet = packetType.getConstructor(holder, chatType.getClass());
+            var payload = CompoundBinaryTag.builder().putIntArray("id", new int[]{1, 2, 3, 4}).build();
+            var callback = CompoundBinaryTag.builder().putString("action", "custom")
+                    .putString("id", "paper:click_callback").put("payload", payload).build();
+            var button = CompoundBinaryTag.builder().putString("text", "run_command").put("click_event", callback).build();
+            var clicks = new CommandClicks(() -> 0, 100, 10000, "proxy");
+            var errors = new java.util.ArrayList<Exception>();
+            var channel = new EmbeddedChannel(new ClickHandler(adapter, clicks, errors::add));
+            try {
+                Object original = packet.newInstance(content.newInstance(version, button), chatType);
+                channel.writeOutbound(original);
+                check(channel.readOutbound() == original, "callback-only packet forwarded unchanged");
+                check(errors.isEmpty() && clicks.size() == 0, "Paper callback needs no Adventure conversion or registration: " + errors);
+                check(Reflect.get(Reflect.call(original, "getComponent"), "json") == null, "callback stays binary");
+                var callbackBytes = Unpooled.buffer();
+                try {
+                    callbackBytes.writeByte((int) Reflect.get(adapter, "systemChatId"));
+                    Reflect.method(packetType, "encode", 3).invoke(original, callbackBytes, Reflect.get(adapter, "direction"), version);
+                    channel.writeOutbound(callbackBytes);
+                    check(channel.readOutbound() == callbackBytes && callbackBytes.readerIndex() == 0,
+                            "callback with literal run_command text stays untouched on the wire");
+                    check(errors.isEmpty() && clicks.size() == 0, "no conversion error on raw callback");
+                } finally {
+                    callbackBytes.release();
+                }
+                var command = CompoundBinaryTag.builder().putString("action", "run_command")
+                        .putString("command", "/server lobby").build();
+                var second = CompoundBinaryTag.builder().putString("text", "join").put("click_event", command).build();
+                var mixed = CompoundBinaryTag.builder().putString("text", "").put("extra", ListBinaryTag.from(
+                        java.util.List.of(button, second))).build();
+                Object input = packet.newInstance(content.newInstance(version, mixed), chatType);
+                Object fixed = adapter.rewrite(input, clicks);
+                check(fixed != input && Reflect.call(fixed, "getType") == chatType, "mixed chat rewritten with same type");
+                var result = (CompoundBinaryTag) Reflect.call(Reflect.call(fixed, "getComponent"), "getBinaryTag");
+                var extra = result.getList("extra");
+                check(extra.get(0).equals(button), "Paper callback retains its compound and integer array");
+                var event = extra.getCompound(1).getCompound("click_event");
+                check(event.getString("action").equals("custom") && event.getString("payload").equals("{}"), "command replaced");
+                check(clicks.resolve(event.getString("id")).orElseThrow().equals("server lobby"), "mixed command resolved");
+                check(adapter.rewrite(fixed, clicks) == fixed, "mixed chat idempotent");
+
+                var raw = Unpooled.buffer();
+                ByteBuf output = null;
+                try {
+                    raw.writeByte((int) Reflect.get(adapter, "systemChatId"));
+                    Object direction = Reflect.get(adapter, "direction");
+                    Reflect.method(packetType, "encode", 3).invoke(input, raw, direction, version);
+                    output = (ByteBuf) adapter.rewrite(raw, clicks);
+                    check(output != raw && raw.readerIndex() == 0, "mixed wire chat rewritten without consuming original");
+                    check(output.readUnsignedByte() == (int) Reflect.get(adapter, "systemChatId"), "system chat packet ID preserved");
+                    Object decoded = packetType.getConstructor().newInstance();
+                    Reflect.method(packetType, "decode", 3).invoke(decoded, output, direction, version);
+                    check(!output.isReadable() && Reflect.call(Reflect.call(decoded, "getComponent"), "getBinaryTag").equals(result),
+                            "wire roundtrip preserves callback and command");
+                } finally {
+                    if (output != null && output != raw) output.release();
+                    raw.release();
+                }
+            } finally {
+                channel.finishAndReleaseAll();
+            }
+        }
     }
 
     private static void malformedVelocityChat(VelocityPackets adapter, Object version, Object chatType, Object valid) throws Exception {

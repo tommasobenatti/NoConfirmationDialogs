@@ -26,7 +26,7 @@ java -Dterminal.jline=false -cp /tmp/ncd-tests/probe-classes:target/classes:/tmp
 java -cp /tmp/ncd-tests/probe-classes:target/classes:/tmp/ncd-tests/BungeeCord.jar io.github.tommasobenatti.ncd.ProxyProbe bungee
 ```
 
-These probes use the actual proxy distribution classes, including serializers, raw forwarded chat and retained buffers. No proxy source is copied into the production JAR.
+These probes use the actual proxy distribution classes, including serializers, raw forwarded chat and retained buffers. Run the Velocity probe with a Velocity-CTD fat JAR to check that fork. The probe covers protocols 771–779 supported by the installed proxy. It checks Paper callbacks with compound payloads and integer arrays in both typed and encoded messages, including messages that also carry command buttons. No proxy source is copied into the production JAR.
 
 If the BungeeCord distribution stores its libraries under `META-INF/libraries/`, extract those JARs and use that directory's classpath wildcard for the probe and fixture compiler. Keep the bootstrap JAR for the network run.
 

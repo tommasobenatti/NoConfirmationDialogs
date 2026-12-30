@@ -31,7 +31,7 @@ final class ViaPaperPackets implements PacketAdapter {
         var info = user.getProtocolInfo();
         var client = info.protocolVersion();
         var server = info.serverProtocolVersion();
-        if (client.getVersion() < NcdPlugin.CUSTOM_CLICK_PROTOCOL || client.getVersion() > NcdPlugin.LAST_TESTED_PROTOCOL) return;
+        if (!ClickWire.supports(client.getVersion())) return;
         var manager = Via.getManager();
         var path = manager.getProtocolManager().getProtocolPath(client, server);
         if (path == null || path.isEmpty()) return;

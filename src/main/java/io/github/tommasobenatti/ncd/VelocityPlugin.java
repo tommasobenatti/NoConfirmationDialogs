@@ -31,7 +31,7 @@ public final class VelocityPlugin {
     public void onLogin(PostLoginEvent event) { attach(event.getPlayer()); }
 
     private void attach(Player player) {
-        if (player.getProtocolVersion().getProtocol() < 771 || channels == null) return;
+        if (channels == null || !ClickWire.supports(player.getProtocolVersion().getProtocol())) return;
         try {
             Object connection = Reflect.call(player, "getConnection");
             Channel channel = (Channel) Reflect.call(connection, "getChannel");

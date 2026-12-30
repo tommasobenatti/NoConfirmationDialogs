@@ -26,17 +26,17 @@ Use the same JAR on every layer where NCD is installed. NCD needs no configurati
 
 ## Compatibility
 
-Covered Minecraft clients are **1.21.6, 1.21.7, 1.21.8, 1.21.9, 1.21.10, 1.21.11, 26.1.1, 26.1.2, 26.2 and 26.3**. Clients before 1.21.6 do not show the confirmation screen this plugin targets.
+Covered Minecraft clients are **1.21.6, 1.21.7, 1.21.8, 1.21.9, 1.21.10, 1.21.11, 26.1.1, 26.1.2, 26.2, 26.3, 26.4 and 26.4.1**. Clients before 1.21.6 do not show the confirmation screen this plugin targets.
 
 | Server or proxy | Setup |
 | --- | --- |
 | Paper | Native support on the Minecraft releases listed above. |
 | Paper 1.20.5–1.21.5 | Install ViaVersion on the Paper backend and connect with a client from the list above. |
 | Leaf | Uses the Paper adapter. Tested on Leaf 26.3, including with ViaVersion installed. |
-| Velocity | Use a proxy build that supports your players' client protocols. NCD also handles system chat that a plugin writes as an encoded packet. |
+| Velocity and Velocity-CTD | Use a proxy build that supports your players' client protocols. NCD also handles encoded system chat and preserves Paper click callbacks alongside command buttons. |
 | BungeeCord | Use a proxy build that supports your players' client protocols. |
 
-The translated setup was tested on Paper 1.20.5 and 1.21.5 with ViaVersion 5.12.2 and a 1.21.6 client, directly and through both proxies. Use the Java version required by your host. NCD targets Java 21, and Minecraft 26.x requires Java 25.
+For 26.4 and 26.4.1 clients on older Paper backends, use ViaVersion 5.13.2. The translated setup was tested on Paper 1.20.5 and 1.21.5 with ViaVersion 5.12.2 and a 1.21.6 client, directly and through both proxies. Use the Java version required by your host. NCD targets Java 21, and Minecraft 26.x requires Java 25.
 
 NCD handles chat command clicks. Written books, custom dialogs and other plugins' own confirmation menus are outside its scope. Spigot, Folia, Minecraft snapshots and protocol translation on another machine are outside the supported matrix.
 

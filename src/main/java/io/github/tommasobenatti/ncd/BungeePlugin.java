@@ -23,7 +23,7 @@ public final class BungeePlugin extends Plugin implements Listener {
     public void onLogin(PostLoginEvent event) { attach(event.getPlayer()); }
 
     private void attach(ProxiedPlayer player) {
-        if (player.getPendingConnection().getVersion() < 771) return;
+        if (player.getPendingConnection().getVersion() < ClickWire.FIRST_PROTOCOL) return;
         try {
             Object wrapper = Reflect.call(player, "getCh");
             channels.attach((Channel) Reflect.call(wrapper, "getHandle"), "inbound-boss", new BungeePackets(player), "proxy", () -> {

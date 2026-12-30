@@ -10,15 +10,13 @@ import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.plugin.java.JavaPlugin;
 
 public final class NcdPlugin extends JavaPlugin implements Listener {
-    static final int CUSTOM_CLICK_PROTOCOL = 771;
-    static final int LAST_TESTED_PROTOCOL = 777;
     private Channels channels;
     private PaperPackets packets;
 
     @SuppressWarnings("deprecation")
     @Override public void onEnable() {
         try {
-            if (getServer().getUnsafe().getProtocolVersion() >= CUSTOM_CLICK_PROTOCOL) {
+            if (getServer().getUnsafe().getProtocolVersion() >= ClickWire.FIRST_PROTOCOL) {
                 packets = new PaperPackets();
             } else if (!viaEnabled()) {
                 getLogger().info("NCD loaded. Translated command clicks require ViaVersion on this backend.");
@@ -54,7 +52,7 @@ public final class NcdPlugin extends JavaPlugin implements Listener {
                 Class<?> via = Class.forName("com.viaversion.viaversion.api.Via");
                 Object api = via.getMethod("getAPI").invoke(null);
                 int protocol = (int) api.getClass().getMethod("getPlayerVersion", java.util.UUID.class).invoke(api, player.getUniqueId());
-                if (protocol < CUSTOM_CLICK_PROTOCOL) return;
+                if (protocol < ClickWire.FIRST_PROTOCOL) return;
             }
             Object handle = Reflect.call(player, "getHandle");
             Object listener = Reflect.get(handle, "connection");

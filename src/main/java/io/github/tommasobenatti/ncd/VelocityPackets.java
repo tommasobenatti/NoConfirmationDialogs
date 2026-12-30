@@ -6,8 +6,11 @@ import com.google.gson.JsonSyntaxException;
 import io.netty.buffer.ByteBuf;
 import io.netty.channel.ChannelHandlerContext;
 import io.netty.util.ReferenceCountUtil;
+import java.lang.reflect.Constructor;
+import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.util.function.BooleanSupplier;
+import net.kyori.adventure.nbt.BinaryTag;
 
 final class VelocityPackets implements PacketAdapter {
     private static final String PREFIX = "com.velocitypowered.proxy.protocol.packet.";
@@ -15,6 +18,8 @@ final class VelocityPackets implements PacketAdapter {
     private final Object direction;
     private final BooleanSupplier playing;
     private final Class<?> systemChat = Class.forName(PREFIX + "chat.SystemChatPacket");
+    private final Field binaryTag;
+    private final Constructor<?> binaryHolder;
     private final Method encodeChat, writeVarInt, writeString;
     private final int systemChatId;
     private final int customClickId;
@@ -23,7 +28,8 @@ final class VelocityPackets implements PacketAdapter {
     private final int pluginMessageId;
 
     VelocityPackets() throws ReflectiveOperationException {
-        this(Class.forName("com.velocitypowered.api.network.ProtocolVersion").getMethod("getProtocolVersion", int.class).invoke(null, 771));
+        this(Class.forName("com.velocitypowered.api.network.ProtocolVersion").getMethod("getProtocolVersion", int.class)
+                .invoke(null, ClickWire.FIRST_PROTOCOL));
     }
 
     VelocityPackets(Object version) throws ReflectiveOperationException {
@@ -35,10 +41,13 @@ final class VelocityPackets implements PacketAdapter {
         this.playing = playing;
         int protocol = (int) Reflect.call(version, "getProtocol");
         // PLAY custom clicks are deliberately passed through undecoded by Velocity.
-        // Current released protocol families: 771–774 use 0x41; 775–777 use 0x44.
+        // Current released protocol families: 771–774 use 0x41; 775–779 use 0x44.
         // These mappings are also present in BungeeCord's native Protocol registry.
-        if (protocol < 771 || protocol > 777) throw new IllegalArgumentException("Untested client protocol: " + protocol);
+        if (!ClickWire.supports(protocol)) throw new IllegalArgumentException("Untested client protocol: " + protocol);
         customClickId = protocol >= 775 ? 0x44 : 0x41;
+        Class<?> holder = systemChat.getMethod("getComponent").getReturnType();
+        binaryTag = Reflect.field(holder, "binaryTag");
+        binaryHolder = holder.getConstructor(version.getClass(), BinaryTag.class);
         Class<?> utils = Class.forName("com.velocitypowered.proxy.protocol.ProtocolUtils");
         writeVarInt = utils.getMethod("writeVarInt", ByteBuf.class, int.class);
         writeString = utils.getMethod("writeString", ByteBuf.class, CharSequence.class);
@@ -69,18 +78,8 @@ final class VelocityPackets implements PacketAdapter {
         }
         if (!systemChat.isInstance(packet)) return original;
         Object holder = Reflect.call(packet, "getComponent");
-        String json = (String) Reflect.call(holder, "getJson");
-        if (!json.contains("run_command")) return original;
-        JsonElement source;
-        try {
-            source = JsonParser.parseString(json);
-        } catch (JsonSyntaxException ex) {
-            // Only rewrite complete JSON documents. Leave malformed components to Velocity.
-            return original;
-        }
-        var fixed = clicks.rewrite(source);
-        if (fixed == source) return original;
-        Object replacement = holder.getClass().getConstructor(version.getClass(), String.class).newInstance(version, fixed.toString());
+        Object replacement = rewriteHolder(holder, clicks);
+        if (replacement == holder) return original;
         Object chatType = Reflect.call(packet, "getType");
         Object rewritten = packet.getClass().getConstructor(holder.getClass(), chatType.getClass()).newInstance(replacement, chatType);
         if (!(original instanceof ByteBuf raw)) return rewritten;
@@ -93,6 +92,27 @@ final class VelocityPackets implements PacketAdapter {
             output.release();
             throw ex;
         }
+    }
+
+    private Object rewriteHolder(Object holder, CommandClicks clicks) throws ReflectiveOperationException {
+        // Calling getJson() on a binary holder invokes Adventure's text serializer. A Paper
+        // callback can carry a compound payload, which that serializer expects to be a string.
+        BinaryTag source = (BinaryTag) binaryTag.get(holder);
+        if (source != null) {
+            BinaryTag fixed = VelocityComponents.rewrite(source, clicks);
+            return fixed == source ? holder : binaryHolder.newInstance(version, fixed);
+        }
+        String json = (String) Reflect.call(holder, "getJson");
+        if (!json.contains("run_command")) return holder;
+        JsonElement tree;
+        try {
+            tree = JsonParser.parseString(json);
+        } catch (JsonSyntaxException ex) {
+            return holder;
+        }
+        JsonElement fixed = clicks.rewrite(tree);
+        return fixed == tree ? holder : holder.getClass().getConstructor(version.getClass(), String.class)
+                .newInstance(version, fixed.toString());
     }
 
     @Override public String clickId(Object packet) throws ReflectiveOperationException {

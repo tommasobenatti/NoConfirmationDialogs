@@ -6,9 +6,15 @@ import io.netty.buffer.Unpooled;
 import java.nio.charset.StandardCharsets;
 
 final class ClickWire {
+    static final int FIRST_PROTOCOL = 771;
+    static final int LAST_PROTOCOL = 779;
     private static final ByteBuf RUN_COMMAND = Unpooled.wrappedBuffer("run_command".getBytes(StandardCharsets.US_ASCII)).asReadOnly();
 
     private ClickWire() { }
+
+    static boolean supports(int protocol) {
+        return protocol >= FIRST_PROTOCOL && protocol <= LAST_PROTOCOL;
+    }
 
     static boolean hasCommand(ByteBuf buffer) {
         // The action name is ASCII in both NBT and JSON.
